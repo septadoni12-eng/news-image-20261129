@@ -1,54 +1,62 @@
 #!/usr/bin/env python3
-"""Entry program for the make.fun news-image-20261129 submission.
+"""Entry script for the news-image-20261129 submission.
 
-Copies the committed entry.png (the tournament-winning variant) into
-the make.fun output directory. Deterministic: same input bytes produce
-the same output bytes on every run.
+Copies the committed front-page image (entry.png) into the
+output directory required by the make.fun harness and verifies
+the copy byte-for-byte with SHA-256.
 """
+
 import hashlib
 import os
 import shutil
 import sys
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HERE, "entry.png")
-
-
-def sha256_file(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(65536), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
+SOURCE = "entry.png"
+OUTPUT_NAME = "entry.png"
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 
+def check_png_header(path):
+    with open(path, "rb") as handle:
+        header = handle.read(len(PNG_MAGIC))
+    return header == PNG_MAGIC
+
+
+def sha256_of(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def main():
-    if not os.path.isfile(SRC):
-        print("ERROR: committed entry.png missing: %s" % SRC,
-              file=sys.stderr)
+    if not os.path.isfile(SOURCE):
+        print(f"error: {SOURCE} not found in the current directory", file=sys.stderr)
         return 1
-    with open(SRC, "rb") as f:
-        if f.read(len(PNG_MAGIC)) != PNG_MAGIC:
-            print("ERROR: entry.png is not a valid PNG (bad magic bytes)",
-                  file=sys.stderr)
-            return 1
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "output")
-    os.makedirs(out_dir, exist_ok=True)
-    dst = os.path.join(out_dir, "entry.png")
-    shutil.copyfile(SRC, dst)
-    src_hash = sha256_file(SRC)
-    dst_hash = sha256_file(dst)
-    print("source sha256: %s" % src_hash)
-    print("output sha256: %s" % dst_hash)
-    if src_hash != dst_hash:
-        print("ERROR: output hash does not match source hash", file=sys.stderr)
+
+    if not check_png_header(SOURCE):
+        print(f"error: {SOURCE} does not start with a valid PNG header", file=sys.stderr)
         return 1
-    print("wrote %s (%d bytes)" % (dst, os.path.getsize(dst)))
+
+    output_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "out")
+    os.makedirs(output_dir, exist_ok=True)
+    destination = os.path.join(output_dir, OUTPUT_NAME)
+
+    shutil.copyfile(SOURCE, destination)
+
+    if not check_png_header(destination):
+        print("error: copied entry.png does not start with a valid PNG header", file=sys.stderr)
+        return 1
+
+    if sha256_of(SOURCE) != sha256_of(destination):
+        print("error: SHA-256 mismatch between source and copied entry.png", file=sys.stderr)
+        return 1
+
+    size = os.path.getsize(destination)
+    print(f"entry.png copied to {destination} ({size} bytes)")
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())
